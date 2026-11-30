@@ -29,6 +29,10 @@ class _Paused(SafetyStop):
     pass
 
 
+class _Unconfirmed(_Paused):
+    """A write may have reached the site; keep its intent and skip only this patent."""
+
+
 def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
                      progress=lambda text: None, audit=lambda action, result, sa_id: None,
                      retry_skipped=False):
@@ -120,7 +124,7 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
                         continue
                     store = WorkflowStore(current.path.parent / 'runtime/patent-claims' / item_id)
                     if store.get(record):
-                        raise _Paused(f'第 {index} 个条目：原认领写入结果未确认，仅回读，禁止重复提交。')
+                        raise _Unconfirmed(f'第 {index} 个条目：原认领写入结果未确认，仅回读，禁止重复提交。')
                     source = f"{found['left']['xm'].strip()}({record.staff_id})"
                     payload = {'sa_id': record.sa_id, 'item_id': item_id, 'expected': found['row'],
                                'sa_text': source, 'staff_id': record.staff_id, 'roster_staff_id': record.staff_id}
@@ -147,7 +151,7 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
                     guard()
                     intent = {'phase': 'claim_intent', 'item_id': item_id, 'prepared': plan, 'author': author}
                     if not store.reserve(record, intent):
-                        raise _Paused('已有认领意图，禁止重复提交。')
+                        raise _Unconfirmed('已有认领意图，禁止重复提交。')
                     event(f'专利第 {index} 个条目认领意图', '已执行', record.sa_id)
                     try:
                         proof = call('submit_claim', {**payload, 'prepared': plan, 'author_index': author['index'], 'confirmed': True})
@@ -158,9 +162,9 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
                         if '【已暂停】' in str(exc) and '已发出写入' not in str(exc):
                             store.release_reservation(record, intent)
                             raise SafetyStop(str(exc)) from exc
-                        raise _Paused('专利认领回执未确认，禁止重复提交：' + str(exc)) from exc
+                        raise _Unconfirmed('专利认领回执未确认，禁止重复提交：' + str(exc)) from exc
                     except Exception as exc:
-                        raise _Paused('专利认领回执未确认，禁止重复提交：' + str(exc)) from exc
+                        raise _Unconfirmed('专利认领回执未确认，禁止重复提交：' + str(exc)) from exc
                     event(f'专利第 {index} 个条目已核验认领', '已执行', record.sa_id)
                 except _Paused:
                     raise
@@ -185,14 +189,14 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
             store = WorkflowStore(current.path.parent / 'runtime/patent-claims/complete')
             guard()
             if not store.reserve(record, {'phase': 'complete_intent', 'note': '已认领'}):
-                raise _Paused('原专利结案回执待核，禁止重复提交。')
+                raise _Unconfirmed('原专利结案回执待核，禁止重复提交。')
             event('专利结案意图', '已执行', record.sa_id)
             result = call('complete', {'sa_id': record.sa_id, 'expected': found['row'],
                                       'reviewed': True, 'owner': owner, 'note': '已认领',
                                       'unclaimable': sorted(failed)})
             verify_patent_row(record, result.get('row'))
             if result.get('verified') is not True or result['row'].get('markStatus') != '已处理' or result['row'].get('remark') != '已认领':
-                raise _Paused('专利结案回读未确认，禁止重复提交。')
+                raise _Unconfirmed('专利结案回读未确认，禁止重复提交。')
             current = mark_complete(current, record, note=local_note).roster
             completed.append(record.sa_id)
             event('专利网页及名单已认领', '已执行', record.sa_id)
@@ -203,6 +207,10 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
                     and '已发出写入' not in str(exc)):
                 skipped[record.sa_id] = str(exc)[-200:]
                 event('专利跳过（未写入）：' + str(exc), '已跳过', record.sa_id)
+                continue
+            if isinstance(exc, _Unconfirmed) and not cancel():
+                skipped[record.sa_id] = '认领/结案写入未确认，请人工核验网页：' + str(exc)[-150:]
+                event('专利跳过（写入待核）：' + str(exc), '已跳过', record.sa_id)
                 continue
             halted, reason = not cancel(), str(exc)
             event('专利暂停：' + reason, '已暂停', record.sa_id)

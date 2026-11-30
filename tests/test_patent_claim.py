@@ -171,8 +171,11 @@ class PatentTests(unittest.TestCase):
         self.page.page_kind='paper';result=self.run_batch();self.assertTrue(result.halted)
         self.assertEqual([a for a,p in self.page.calls],['status'])
     def test_lost_claim_receipt_persists_intent_no_resubmit(self):
-        self.page.lost=True;result=self.run_batch();self.assertTrue(result.halted)
-        result=self.run_batch();self.assertTrue(result.halted)
+        self.page.lost=True;result=self.run_batch();self.assertFalse(result.halted,result.reason)
+        self.assertIn('写入未确认',result.skipped['patent-001']);self.roster=result.roster
+        result=self.run_batch(retry_skipped=True);self.assertFalse(result.halted,result.reason)
+        self.assertIn('写入未确认',result.skipped['patent-001'])
+        self.assertNotIn('complete',[a for a,p in self.page.calls])
         self.assertEqual(len([a for a,p in self.page.calls if a=='submit_claim']),1)
     def test_cancel_after_preparation_prevents_submit(self):
         result=self.run_batch(cancel=lambda:any(a=='prepare_claim' for a,p in self.page.calls))
