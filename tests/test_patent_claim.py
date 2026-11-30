@@ -95,16 +95,22 @@ class PatentTests(unittest.TestCase):
         self.assertEqual([p['item_id'] for a,p in self.page.calls if a=='submit_claim'],['101','102'])
         self.assertEqual([p['note'] for a,p in self.page.calls if a=='complete'],['已认领'])
         self.assertEqual(result.roster.records[0].remark,'已认领');self.assertTrue(result.roster.records[0].done)
-    def test_second_item_failure_keeps_first_without_completion(self):
+    def test_second_item_failure_claims_first_and_closes_with_note(self):
         self.page.fail='102'; result=self.run_batch()
-        self.assertFalse(result.halted,result.reason);self.assertIn('第 2 个条目',result.skipped['patent-001'])
-        self.assertEqual(self.page.claimed,{'101'});self.assertNotIn('complete',[a for a,p in self.page.calls])
-    def test_retry_partial_failure_only_claims_remaining_item(self):
-        self.page.fail='102';first=self.run_batch();self.roster=first.roster
-        self.page.fail=None;self.page.calls=[]
-        result=self.run_batch(retry_skipped=True)
-        self.assertFalse(result.halted,result.reason);self.assertTrue(result.roster.records[0].done)
-        self.assertEqual([p['item_id'] for a,p in self.page.calls if a=='submit_claim'],['102'])
+        self.assertFalse(result.halted,result.reason);self.assertEqual(result.completed_ids,('patent-001',))
+        self.assertEqual(self.page.claimed,{'101'})
+        self.assertEqual([p['unclaimable'] for a,p in self.page.calls if a=='complete'],[['102']])
+        self.assertEqual(result.roster.records[0].remark,'有两条数据且第2条无法处理')
+        self.assertTrue(result.roster.records[0].done)
+    def test_all_items_failing_skips_without_completion(self):
+        self.page.fail='101'; real=self.page.call
+        def both_fail(action,payload,**kw):
+            if action=='prepare_claim': payload={**payload}; self.page.fail=payload['item_id']
+            return real(action,payload,**kw)
+        self.page.call=both_fail; result=self.run_batch()
+        self.assertFalse(result.halted,result.reason);self.assertIn('第 1 个条目',result.skipped['patent-001'])
+        self.assertIn('第 2 个条目',result.skipped['patent-001'])
+        self.assertNotIn('complete',[a for a,p in self.page.calls]);self.assertFalse(self.page.claimed)
     def test_web_staff_trailing_space_is_trimmed_for_identity(self):
         self.page.row['gh']='00001              '
         result=self.run_batch();self.assertFalse(result.halted,result.reason)

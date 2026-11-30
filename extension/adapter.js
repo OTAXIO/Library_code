@@ -1011,9 +1011,16 @@ async function runSACommand(command) {
       if (note === "需导入") {
         if (Number(row.matchCount) !== 0 || itemIds(row).length) stop("仅零匹配专利可标注需导入");
       } else {
+        // An item whose claim page cannot be opened may be listed as unclaimable;
+        // every other item, and at least one, must read back claimed to row.gh.
+        const unclaimable = command.unclaimable ?? [];
+        if (!Array.isArray(unclaimable) || new Set(unclaimable).size !== unclaimable.length ||
+            unclaimable.some(id => !itemIds(row).includes(id)) || unclaimable.length >= itemIds(row).length)
+          stop("无法认领条目列表不符合要求");
         await showDetail();
-        if (![1,2].includes(Number(row.matchCount)) || !patentDetail.cards.every(c=>c.claimed && c.staff_id===row.gh))
-          stop("尚未确认全部专利条目认领给目标工号");
+        if (![1,2].includes(Number(row.matchCount)) ||
+            !patentDetail.cards.every(c=>unclaimable.includes(c.itemId) || c.claimed && c.staff_id===row.gh))
+          stop("尚未确认可认领专利条目全部认领给目标工号");
         await closeReadOnlyDetail();
       }
       row = await fresh();

@@ -6,7 +6,7 @@ from bridge import BrowserRejected
 from claim_batch import ClaimBatchResult, automatic_claim_selection
 from core import SafetyStop, require_owner
 from need_import import run_need_import_batch
-from roster_write import mark_skipped_many, reconcile_processed
+from roster_write import mark_complete, mark_skipped_many, reconcile_processed
 from zero_match import WorkflowStore
 
 
@@ -106,7 +106,7 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
                     halted, reason = result.halted, result.reason
                     break
                 continue
-            failed = False
+            failed = {}  # item_id -> (index, reason); other items are still claimed
             for index, item_id in enumerate(item_ids(record.item_ids), 1):
                 try:
                     found = read(record)
@@ -160,28 +160,35 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
                 except _Paused:
                     raise
                 except SafetyStop as exc:
-                    skipped[record.sa_id] = f'第 {index} 个条目：{exc}'
-                    failed = True
+                    failed[item_id] = (index, str(exc))
+                    event(f'专利第 {index} 个条目无法处理：{exc}', '已跳过', record.sa_id)
                     # Restore only clean, invocation-owned claim windows.
                     call('search', {'sa_id': record.sa_id, 'close_detail': True})
-                    break
-            if failed:
+            if len(failed) == record.matches:
+                skipped[record.sa_id] = '；'.join(f'第 {i} 个条目：{why}' for i, why in failed.values())
                 continue
             found = read(record)
-            if not all(c.get('claimed') is True and c.get('staff_id') == record.staff_id for c in found['cards']):
+            if not all(c.get('itemId') in failed or c.get('claimed') is True and c.get('staff_id') == record.staff_id
+                       for c in found['cards']):
                 skipped[record.sa_id] = '全部条目认领回读尚未确认，未结项'
                 continue
+            # A partly claimable patent is still closed on the site; the roster
+            # note names the item that could not be handled.
+            local_note = ('已认领' if not failed else
+                          f"有{'两' if record.matches == 2 else record.matches}条数据且第"
+                          + '/'.join(str(i) for i, _ in sorted(failed.values())) + '条无法处理')
             store = WorkflowStore(current.path.parent / 'runtime/patent-claims/complete')
             guard()
             if not store.reserve(record, {'phase': 'complete_intent', 'note': '已认领'}):
                 raise _Paused('原专利结案回执待核，禁止重复提交。')
             event('专利结案意图', '已执行', record.sa_id)
             result = call('complete', {'sa_id': record.sa_id, 'expected': found['row'],
-                                      'reviewed': True, 'owner': owner, 'note': '已认领'})
+                                      'reviewed': True, 'owner': owner, 'note': '已认领',
+                                      'unclaimable': sorted(failed)})
             verify_patent_row(record, result.get('row'))
             if result.get('verified') is not True or result['row'].get('markStatus') != '已处理' or result['row'].get('remark') != '已认领':
                 raise _Paused('专利结案回读未确认，禁止重复提交。')
-            current = reconcile_processed(current, record, result['row'], owner).roster
+            current = mark_complete(current, record, note=local_note).roster
             completed.append(record.sa_id)
             event('专利网页及名单已认领', '已执行', record.sa_id)
         except Exception as exc:

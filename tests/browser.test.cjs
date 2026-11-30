@@ -1096,12 +1096,27 @@ else if (fs.existsSync(windowsEdge)) launchOptions.executablePath = windowsEdge;
         const next=await execute(patentCommand('search',{close_detail:true}));
         const closed=await execute(patentCommand('complete',{expected:next.data.row,owner:'测试员',reviewed:true,note:'已认领'}));
         assert.equal(closed.ok,false);assert.equal(await page.evaluate(()=>synthetic.markStatus),'待处理');
+        for (const unclaimable of [['2075091759108653058','1772851722047053825'],['999'],['2075091759108653058']])
+          assert.equal((await execute(patentCommand('complete',{expected:next.data.row,owner:'测试员',reviewed:true,note:'已认领',unclaimable}))).ok,false);
+        assert.equal(await page.evaluate(()=>synthetic.markStatus),'待处理');
       }
     }
     const read=await execute(patentCommand('search',{close_detail:true}));
     assert.ok(read.data.cards.every(c=>c.claimed && c.staff_id==='00001' && c.name==='测试员'));
     const closed=await execute(patentCommand('complete',{expected:read.data.row,owner:'测试员',reviewed:true,note:'已认领'}));
     assert.equal(closed.ok,true,JSON.stringify(closed));assert.equal(closed.data.row.remark,'已认领');
+  });
+  test('patent closes with one claimed item when the other is listed as unclaimable',async()=>{
+    await patentReset();
+    const item_id='2075091759108653058';
+    const read=await execute(patentCommand('search',{close_detail:true}));
+    const payload={item_id,expected:read.data.row,sa_text:'测试员(00001)',staff_id:'00001',roster_staff_id:'00001'};
+    const prepared=await execute(patentCommand('prepare_claim',payload));assert.equal(prepared.ok,true,JSON.stringify(prepared));
+    const result=await execute(patentCommand('submit_claim',{...payload,prepared:prepared.data.prepared,author_index:0,confirmed:true}));
+    assert.equal(result.ok,true,JSON.stringify(result));
+    const next=await execute(patentCommand('search',{close_detail:true}));
+    const closed=await execute(patentCommand('complete',{expected:next.data.row,owner:'测试员',reviewed:true,note:'已认领',unclaimable:['1772851722047053825']}));
+    assert.equal(closed.ok,true,JSON.stringify(closed));assert.equal(closed.data.row.markStatus,'已处理');
   });
   test('patent invalid or missing item_id and paper-only commands stop without writing',async()=>{
     await patentReset();const read=await execute(patentCommand('search',{close_detail:true}));
