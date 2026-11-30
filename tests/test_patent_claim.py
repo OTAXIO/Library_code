@@ -127,6 +127,24 @@ class PatentTests(unittest.TestCase):
             return real(action,payload,**kw)
         self.page.call=refuse; result=self.run_batch()
         self.assertFalse(result.halted,result.reason);self.assertIn('合成读取拒绝',result.skipped['patent-001'])
+    def test_retry_skipped_applies_same_rules(self):
+        real=self.page.call
+        def refuse(action,payload,**kw):
+            if action=='search': raise SafetyStop('[扩展] 【已暂停】合成读取拒绝')
+            return real(action,payload,**kw)
+        self.page.call=refuse; self.roster=self.run_batch().roster
+        self.assertTrue(self.roster.records[0].skipped)
+        def unknown(action,payload,**kw):
+            r=real(action,payload,**kw)
+            if action=='search': r['cards']=[{**c,'state':'unknown'} for c in r['cards']]
+            return r
+        self.page.call=unknown; self.page.calls=[]; result=self.run_batch(retry_skipped=True)
+        self.assertFalse(result.halted,result.reason);self.assertIn('无法判定',result.skipped['patent-001'])
+        self.assertEqual({a for a,p in self.page.calls},{'status','search'})
+        self.page.call=real; self.page.fail='102'; self.roster=result.roster
+        result=self.run_batch(retry_skipped=True)
+        self.assertFalse(result.halted,result.reason);self.assertEqual(result.completed_ids,('patent-001',))
+        self.assertEqual(result.roster.records[0].remark,'有两条数据且第2条无法处理')
     def test_web_staff_trailing_space_is_trimmed_for_identity(self):
         self.page.row['gh']='00001              '
         result=self.run_batch();self.assertFalse(result.halted,result.reason)
