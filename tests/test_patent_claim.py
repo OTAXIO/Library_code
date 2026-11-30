@@ -170,13 +170,21 @@ class PatentTests(unittest.TestCase):
     def test_wrong_page_sends_only_status(self):
         self.page.page_kind='paper';result=self.run_batch();self.assertTrue(result.halted)
         self.assertEqual([a for a,p in self.page.calls],['status'])
-    def test_lost_claim_receipt_persists_intent_no_resubmit(self):
+    def test_unconfirmed_claim_retries_three_times_then_manual(self):
         self.page.lost=True;result=self.run_batch();self.assertFalse(result.halted,result.reason)
-        self.assertIn('写入未确认',result.skipped['patent-001']);self.roster=result.roster
-        result=self.run_batch(retry_skipped=True);self.assertFalse(result.halted,result.reason)
-        self.assertIn('写入未确认',result.skipped['patent-001'])
+        self.assertIn('3 次',result.skipped['patent-001']);self.roster=result.roster
+        result=self.run_batch(retry_skipped=True);self.assertIn('3 次',result.skipped['patent-001'])
+        self.assertEqual(len([a for a,p in self.page.calls if a=='submit_claim']),3)
         self.assertNotIn('complete',[a for a,p in self.page.calls])
-        self.assertEqual(len([a for a,p in self.page.calls if a=='submit_claim']),1)
+    def test_landed_claim_with_lost_receipt_is_confirmed_not_resubmitted(self):
+        real=self.page.call
+        def landed(action,payload,**kw):
+            r=real(action,payload,**kw)
+            if action=='submit_claim': raise SafetyStop('合成丢失回执')
+            return r
+        self.page.call=landed;result=self.run_batch();self.assertFalse(result.halted,result.reason)
+        self.assertEqual(result.completed_ids,('patent-001',))
+        self.assertEqual(len([a for a,p in self.page.calls if a=='submit_claim']),2)
     def test_cancel_after_preparation_prevents_submit(self):
         result=self.run_batch(cancel=lambda:any(a=='prepare_claim' for a,p in self.page.calls))
         self.assertTrue(result.cancelled);self.assertNotIn('submit_claim',[a for a,p in self.page.calls])
