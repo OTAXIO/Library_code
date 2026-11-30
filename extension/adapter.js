@@ -401,21 +401,25 @@ async function runSACommand(command) {
             states.push(...(text.match(/认领不一致|未认领|已认领/g) || []));
             if (states.length === 1 && states[0] !== "未认领") {
               const identities = [...text.matchAll(/姓名\s*[：:]?\s*(.*?)\s*工号\s*[：:]?\s*([0-9]{1,40})(?![0-9])/g)];
-              if (identities.length !== 1 || (text.match(/姓名/g)||[]).length !== 1 || (text.match(/工号/g)||[]).length !== 1)
-                stop("专利认领卡片姓名工号不完整");
-              labels.push("姓名", "工号"); values.push(identities[0][1].trim(), identities[0][2]);
+              // An ambiguous identity leaves labels empty, so the card becomes unknown.
+              if (identities.length === 1 && (text.match(/姓名/g)||[]).length === 1 && (text.match(/工号/g)||[]).length === 1) {
+                labels.push("姓名", "工号"); values.push(identities[0][1].trim(), identities[0][2]);
+              }
             }
           }
-          if (states.length !== 1 || !["已认领","未认领","认领不一致"].includes(states[0])) stop("专利卡片认领状态未唯一确认");
+          // A card whose state cannot be read (for example its claim page does
+          // not open) is reported as unknown and never counted as claimed, so
+          // the other item of the same patent can still be handled.
+          let state = states.length === 1 && ["已认领","未认领","认领不一致"].includes(states[0]) ? states[0] : "unknown";
           let name="", staff="";
-          if (states[0] !== "未认领") {
-            if (!equal(labels,["姓名","工号"]) || values.length !== 2 || !values[0] || !/^[0-9]{1,40}$/.test(values[1]))
-              stop("专利认领卡片姓名工号不完整");
-            [name,staff]=values;
+          if (!["未认领", "unknown"].includes(state)) {
+            if (equal(labels,["姓名","工号"]) && values.length === 2 && values[0] && /^[0-9]{1,40}$/.test(values[1]))
+              [name,staff]=values;
+            else state = "unknown";
           }
           return Object.fromEntries([...[["itemId",c.itemId]],
             ...["title","applicationNumber","authorization","publicationNumber","inventor","patentHolder"].map(k=>[k,plain(c[k])]),
-            ["claimed",states[0]==="已认领"],["name",name],["staff_id",staff],["claim_text",plain(c.claimStatusHtml)]]);
+            ["claimed",state==="已认领"],["state",state],["name",name],["staff_id",staff],["claim_text",plain(c.claimStatusHtml)]]);
         });
         if (new Set(cards.map(c=>c.itemId)).size !== ids.length) stop("专利卡片平台号重复");
         patentDetail = {left:{...left,gh:left.gh.trim()}, cards};

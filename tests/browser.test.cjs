@@ -1129,7 +1129,7 @@ else if (fs.existsSync(windowsEdge)) launchOptions.executablePath = windowsEdge;
       assert.equal((await execute(patentCommand(action))).ok,false);
     assert.equal(await page.evaluate(()=>writeCount),0);
   });
-  test('patent plain labelled claim HTML preserves exact staff and rejects duplicate identity',async()=>{
+  test('patent plain labelled claim HTML preserves exact staff; unreadable cards are unknown, never claimed',async()=>{
     await patentReset();
     await page.evaluate(()=>{
       const show=detail.show;detail.show=function(row){show.call(this,row);
@@ -1140,7 +1140,11 @@ else if (fs.existsSync(windowsEdge)) launchOptions.executablePath = windowsEdge;
     assert.equal(read.ok,true,JSON.stringify(read));assert.equal(read.data.cards[0].claimed,true);
     assert.equal(read.data.cards[0].name,'测试员');assert.equal(read.data.cards[0].staff_id,'00001');
     await page.evaluate(()=>{const show=detail.show;detail.show=function(row){show.call(this,row);this.matchedItemCards[0].claimStatusHtml+='姓名 测试员 工号 00002';};});
-    assert.equal((await execute(patentCommand('search',{close_detail:true}))).ok,false);
+    const dup=await execute(patentCommand('search',{close_detail:true}));
+    assert.equal(dup.ok,true,JSON.stringify(dup));assert.equal(dup.data.cards[0].claimed,false);assert.equal(dup.data.cards[0].state,'unknown');
+    await page.evaluate(()=>{const show=detail.show;detail.show=function(row){show.call(this,row);this.matchedItemCards[0].claimStatusHtml='';};});
+    const blank=await execute(patentCommand('search',{close_detail:true}));
+    assert.equal(blank.ok,true,JSON.stringify(blank));assert.equal(blank.data.cards[0].state,'unknown');assert.equal(blank.data.cards[1].state,'未认领');
   });
   test('patent zero-match supports only need-import closure and rejects foreign staff',async()=>{
     await patentReset();await page.evaluate(()=>{synthetic.matchCount=0;synthetic.itemId='';});
