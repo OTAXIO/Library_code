@@ -106,6 +106,11 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
                     halted, reason = result.halted, result.reason
                     break
                 continue
+            # No card shows inventor/claim data (e.g. "暂无发明人信息"): nothing
+            # can be judged, so skip without opening any claim page.
+            if all(c.get('state') == 'unknown' for c in read(record)['cards']):
+                skipped[record.sa_id] = f'{record.matches}条均无法判定认领状态（无发明人信息），未尝试认领'
+                continue
             failed = {}  # item_id -> (index, reason); other items are still claimed
             for index, item_id in enumerate(item_ids(record.item_ids), 1):
                 try:
@@ -192,6 +197,13 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
             completed.append(record.sa_id)
             event('专利网页及名单已认领', '已执行', record.sa_id)
         except Exception as exc:
+            # A refusal before any write only skips this patent; an uncertain
+            # write (_Paused, "已发出写入") or unexpected error still pauses the batch.
+            if (isinstance(exc, SafetyStop) and not isinstance(exc, _Paused) and not cancel()
+                    and '已发出写入' not in str(exc)):
+                skipped[record.sa_id] = str(exc)[-200:]
+                event('专利跳过（未写入）：' + str(exc), '已跳过', record.sa_id)
+                continue
             halted, reason = not cancel(), str(exc)
             event('专利暂停：' + reason, '已暂停', record.sa_id)
             break

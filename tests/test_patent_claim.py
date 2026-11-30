@@ -111,6 +111,22 @@ class PatentTests(unittest.TestCase):
         self.assertFalse(result.halted,result.reason);self.assertIn('第 1 个条目',result.skipped['patent-001'])
         self.assertIn('第 2 个条目',result.skipped['patent-001'])
         self.assertNotIn('complete',[a for a,p in self.page.calls]);self.assertFalse(self.page.claimed)
+    def test_all_unknown_cards_skip_without_claim_attempt(self):
+        real=self.page.call
+        def unknown(action,payload,**kw):
+            r=real(action,payload,**kw)
+            if action=='search': r['cards']=[{**c,'state':'unknown'} for c in r['cards']]
+            return r
+        self.page.call=unknown; result=self.run_batch()
+        self.assertFalse(result.halted,result.reason);self.assertIn('无法判定',result.skipped['patent-001'])
+        self.assertEqual({a for a,p in self.page.calls},{'status','search'})
+    def test_prewrite_refusal_skips_row_without_pausing_batch(self):
+        real=self.page.call
+        def refuse(action,payload,**kw):
+            if action=='search': raise SafetyStop('[扩展] 【已暂停】合成读取拒绝')
+            return real(action,payload,**kw)
+        self.page.call=refuse; result=self.run_batch()
+        self.assertFalse(result.halted,result.reason);self.assertIn('合成读取拒绝',result.skipped['patent-001'])
     def test_web_staff_trailing_space_is_trimmed_for_identity(self):
         self.page.row['gh']='00001              '
         result=self.run_batch();self.assertFalse(result.halted,result.reason)
