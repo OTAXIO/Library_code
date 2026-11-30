@@ -45,7 +45,7 @@ class ServiceTests(unittest.TestCase):
     def test_invalid_range_or_other_owner_never_runs(self):
         for owner, count, scope in (("", 1, "pending"), ("（未分配）", 1, "pending"), (" 谭勋策", 1, "pending"),
                                     ("谭勋策", 0, "pending"), ("谭勋策", True, "pending"),
-                                    ("谭勋策", 101, "pending"), ("谭勋策", 1, "done")):
+                                    ("谭勋策", 1001, "pending"), ("谭勋策", 1, "done")):
             with self.assertRaises(SafetyStop):
                 self.service.select(self.roster, "claim", owner, count, scope)
         with self.assertRaisesRegex(SafetyStop, "请选择负责人"):
@@ -592,7 +592,7 @@ class MinimalUITests(unittest.TestCase):
         self.assertEqual(self.app.status.get(), "完成 1")
 
     def test_other_owner_and_invalid_count_never_start(self):
-        for owner, count in (("（未分配）", "5"), ("", "5"), ("谭勋策", "0"), ("谭勋策", "101")):
+        for owner, count in (("（未分配）", "5"), ("", "5"), ("谭勋策", "0"), ("谭勋策", "1001")):
             self.app.owner.set(owner)
             self.app.limit.set(count)
             with patch("app.messages.showwarning"), patch.object(self.service, "run") as run:

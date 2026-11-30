@@ -135,8 +135,8 @@ class BatchResult:
 def select_records(roster, owner, limit, scope="pending"):
     if owner != OWNER:
         raise SafetyStop("本次补录试验仅允许谭勋策的任务。")
-    if type(limit) is not int or not 1 <= limit <= 100 or scope not in ("pending", "skipped"):
-        raise SafetyStop("本轮范围必须为待补/跳过项目，条数为 1–100。")
+    if type(limit) is not int or not 1 <= limit <= 1000 or scope not in ("pending", "skipped"):
+        raise SafetyStop("本轮范围必须为待补/跳过项目，条数为 1–1000。")
     roster.assert_unchanged()
     return [r for r in roster.records if r.owner == owner and not r.done and r.matches == 0
             and r.skipped == (scope == "skipped")][:limit]

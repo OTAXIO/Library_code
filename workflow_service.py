@@ -59,8 +59,8 @@ class WorkflowService:
     def review_evidence(self, roster, owner, scope, limit, bridge, stop, progress):
         from evidence_review import inspect_record, save_report
         require_owner(owner)
-        if not roster or type(limit) is not int or not 1 <= limit <= 100:
-            raise SafetyStop("请读取名单并指定 1–100 条核验范围。")
+        if not roster or type(limit) is not int or not 1 <= limit <= 1000:
+            raise SafetyStop("请读取名单并指定 1–1000 条核验范围。")
         entries, messages = [], {}
         records = self.visible(roster, "evidence", owner, scope)[:limit]
         if not records:
@@ -91,8 +91,8 @@ class WorkflowService:
         if not owner:
             raise SafetyStop("请选择负责人。")
         require_owner(owner)
-        if scope!='skipped' and (type(limit) is not int or not 1 <= limit <= 100):
-            raise SafetyStop("本轮条数须为 1–100 的整数。")
+        if scope!='skipped' and (type(limit) is not int or not 1 <= limit <= 1000):
+            raise SafetyStop("本轮条数须为 1–1000 的整数。")
         if mode not in ("paper", "patent", "claim", "import") or scope not in ("pending", "skipped"):
             raise SafetyStop("已完成仅供查看；请选择待处理或重试跳过项。")
         roster.assert_unchanged()

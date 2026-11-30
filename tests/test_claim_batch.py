@@ -440,7 +440,7 @@ class ClaimBatchTests(unittest.TestCase):
         self.assertTrue(result.cancelled)
         self.assertEqual(result.checked, 0)
         with self.assertRaises(SafetyStop):
-            run_claim_batch(roster, records, Mock(), limit=101)
+            run_claim_batch(roster, records, Mock(), limit=1001)
 
     def test_pause_during_person_lookup_prevents_claim_and_does_not_skip(self):
         rec = record()

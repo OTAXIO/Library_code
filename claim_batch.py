@@ -143,15 +143,15 @@ def automatic_claim_selection(record, before, comparison, result, include_non_in
 
 
 def run_claim_batch(roster, records, bridge, cancel=lambda: False, progress=lambda text: None,
-                    audit=lambda action, result, sa_id: None, limit=100,
+                    audit=lambda action, result, sa_id: None, limit=1000,
                     retry_skipped=False, skip_writer=None, owner=None):
     """Retry the skipped snapshot once; ordinary batches keep their limit.
 
     ``owner`` is the operator-selected roster owner. Without it, the batch owner
     is the single owner of the given records; mixed batches are refused.
     """
-    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= (max(100,len(roster.records)) if retry_skipped is True else 100):
-        raise SafetyStop("单次自动认领数量必须为 1–100。")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= (max(1000,len(roster.records)) if retry_skipped is True else 1000):
+        raise SafetyStop("单次自动认领数量必须为 1–1000。")
     if type(retry_skipped) is not bool:
         raise SafetyStop("跳过任务处理模式无效。")
     ids = []

@@ -71,7 +71,7 @@ class App:
         self.scope_box.pack(side="left", padx=(6, 14))
         self.scope_box.bind("<<ComboboxSelected>>", lambda _: self.render())
         ttk.Label(controls, text="本轮条数").pack(side="left")
-        self.limit_box = ttk.Spinbox(controls, textvariable=self.limit, from_=1, to=100, width=4)
+        self.limit_box = ttk.Spinbox(controls, textvariable=self.limit, from_=1, to=1000, width=5)
         self.limit_box.pack(side="left", padx=6)
         self.reload_button = ttk.Button(controls, text="重读名单", command=self.reload_roster)
         self.reload_button.pack(side="right")
@@ -302,9 +302,9 @@ class App:
         try:
             mode, scope = self.service_mode(self.mode()), SCOPES[self.scope.get()]
             if scope != 'skipped' and not self.limit.get().strip().isdigit():
-                raise SafetyStop("本轮条数须为 1–100 的整数。")
+                raise SafetyStop("本轮条数须为 1–1000 的整数。")
             records = self.service.select(self.roster, mode, self.owner.get(),
-                100 if scope == 'skipped' else int(self.limit.get()), scope)
+                1000 if scope == 'skipped' else int(self.limit.get()), scope)
             if (any(r.matches < 3 for r in records) if mode == "patent" else self.service.needs_browser(records)) and (not self.bridge or not self.bridge.online):
                 raise SafetyStop("请先连接浏览器：在 SA 专利比对页扩展中配对。" if mode == "patent" else
                                  "请先连接浏览器：在 SA 比对结果页扩展中配对。")
