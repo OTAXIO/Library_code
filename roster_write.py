@@ -49,6 +49,16 @@ class SourceUpdate:
     source: str
 
 
+
+def _wait_excel_closed(path, timeout=120.0, interval=1.0):
+    """Excel's ~$ lock file means the list is open; wait for it to close rather than fail."""
+    lock = path.with_name("~$" + path.name)
+    deadline = time.monotonic() + timeout
+    while lock.exists():
+        if time.monotonic() >= deadline:
+            raise SafetyStop("名单又被 Excel 打开，等待 2 分钟仍未关闭，暂停回写。")
+        time.sleep(interval)
+
 def column_name(number):
     result = ""
     while number:
@@ -343,8 +353,7 @@ def record_data_sources(roster, records=(), source="WOS", backup_dir=None):
             if file_hash(backup) != roster.sha256:
                 raise SafetyStop("备份校验失败，未修改名单。请检查备份目录。")
             roster.assert_unchanged()
-            if path.with_name("~$" + path.name).exists():
-                raise SafetyStop("名单又被 Excel 打开，暂停回写。")
+            _wait_excel_closed(path)
             with temporary.open("rb+") as stream:
                 os.fsync(stream.fileno())
             _commit_verified(temporary, roster, verified.sha256)
@@ -446,8 +455,7 @@ def _mark_values(roster, updates, backup_dir=None, notes=None, *, preserve_notes
             if file_hash(backup) != roster.sha256:
                 raise SafetyStop("备份校验失败，未修改名单。请检查备份目录。")
             roster.assert_unchanged()
-            if path.with_name("~$" + path.name).exists():
-                raise SafetyStop("名单又被 Excel 打开，暂停回写。")
+            _wait_excel_closed(path)
             with temporary.open("rb+") as stream:
                 os.fsync(stream.fileno())
             _commit_verified(temporary, roster, verified.sha256)

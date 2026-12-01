@@ -1,5 +1,6 @@
 """Conservative multi-item patent claims using the shared native claim protocol."""
 import re
+import time
 
 from approval import verify_claim_result
 from bridge import BrowserRejected
@@ -109,7 +110,14 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
             skipped[record.sa_id] = f'匹配到 {record.matches} 条，未结项'
             continue
         try:
-            status = call('status', {'sa_id': record.sa_id})
+            try:
+                status = call('status', {'sa_id': record.sa_id})
+            except SafetyStop as exc:
+                # A window left by the previous patent may still be closing.
+                if '未关闭的窗口' not in str(exc) and '仍在加载' not in str(exc):
+                    raise
+                time.sleep(2)
+                status = call('status', {'sa_id': record.sa_id})
             if status.get('page_kind') != 'patent':
                 raise _Paused('绑定页类型不符：请切换到 SA 专利比对页并重新配对。')
             try:
@@ -225,6 +233,11 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
                 skipped[record.sa_id] = str(exc)[-200:]
                 event('专利跳过（未写入）：' + str(exc), '已跳过', record.sa_id)
                 continue
+            if not cancel() and not (isinstance(exc, _Paused) and not isinstance(exc, _Unconfirmed)):
+                try:  # Best effort: leave no window behind for the next patent.
+                    call('search', {'sa_id': record.sa_id, 'close_detail': True})
+                except Exception:
+                    pass
             if isinstance(exc, _Unconfirmed) and not cancel():
                 if not exc.final and requeued.get(record.sa_id, 0) < MAX_WRITE_ATTEMPTS:
                     # Re-read and retry at the end of this run.

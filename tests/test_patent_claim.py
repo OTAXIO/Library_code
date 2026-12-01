@@ -1,3 +1,4 @@
+from unittest import mock
 """Patent roster and multi-item workflow tests; entirely synthetic and offline."""
 import copy
 import tempfile
@@ -145,6 +146,14 @@ class PatentTests(unittest.TestCase):
         result=self.run_batch(retry_skipped=True)
         self.assertFalse(result.halted,result.reason);self.assertEqual(result.completed_ids,('patent-001',))
         self.assertEqual(result.roster.records[0].remark,'有两条数据且第2条无法处理')
+    def test_leftover_window_is_rechecked_once(self):
+        real=self.page.call;seen=[]
+        def closing(action,payload,**kw):
+            if action=='status' and not seen: seen.append(1);raise SafetyStop('【已暂停】网页有未关闭的窗口，请人工处理后再预检')
+            return real(action,payload,**kw)
+        self.page.call=closing
+        with mock.patch('patent_claim.time.sleep'):result=self.run_batch()
+        self.assertFalse(result.halted,result.reason);self.assertEqual(result.completed_ids,('patent-001',))
     def test_web_staff_trailing_space_is_trimmed_for_identity(self):
         self.page.row['gh']='00001              '
         result=self.run_batch();self.assertFalse(result.halted,result.reason)
