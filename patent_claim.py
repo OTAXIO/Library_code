@@ -203,7 +203,9 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
                     # Restore only clean, invocation-owned claim windows.
                     call('search', {'sa_id': record.sa_id, 'close_detail': True})
             if len(failed) == record.matches:
-                skipped[record.sa_id] = '；'.join(f'第 {i} 个条目：{why}' for i, why in failed.values())
+                reasons = [why for _, why in failed.values()]
+                skipped[record.sa_id] = ('未找到作者，未结项' if any('未找到作者' in why for why in reasons) else
+                                         '；'.join(f'第 {i} 个条目：{why}' for i, why in failed.values()))
                 continue
             found = read(record)
             if not all(c.get('itemId') in failed or c.get('claimed') is True and c.get('staff_id') == record.staff_id

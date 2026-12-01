@@ -35,7 +35,7 @@ SHORT = frozenset(EXACT.values()) | {"WOS控件未识别", "WOS检索超时", "W
     "WOS导出待核验", "浏览器连接异常", "命令回执待核验", "待人工核验",
     "题名待核验", "标识待核验", "下载待核验", "认领信息待核", "后台拒绝认领",
     "认领回执待核", "认领结案待核", "认领接口400待核", "非交大作者结案待核", "非交大作者资料待核",
-    "手动跳过", "网页已有匹配，待认领", "网页已有多条匹配", "需导入未提交", "需导入结案待核"}
+    "手动跳过", "未找到作者，未结项", "网页已有匹配，待认领", "网页已有多条匹配", "需导入未提交", "需导入结案待核"}
 
 
 def known_skip_note(note):
@@ -51,6 +51,8 @@ def known_skip_note(note):
         return EXACT[value]
     if value in SHORT:
         return value
+    if "未找到作者" in value:
+        return "未找到作者，未结项"
     if value.startswith('认领结果不确定，禁止继续或重试：'):
         return '认领回执待核'
     if value.startswith('认领成功，批注或结案未全部核验：'):

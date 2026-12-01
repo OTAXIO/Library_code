@@ -795,13 +795,25 @@ async function runSACommand(command) {
         return result;
       };
       const previousPerson = reassignment ? await lookup(authorization.previous_staff_id) : null;
-      const person = await lookup(staffId);
-      if (person.aliases != null && !Array.isArray(person.aliases)) stop("学者别名格式未知");
-      const names = [person.nameCn, person.nameEn, ...(person.aliases || []).map(alias => alias.nameAlias)]
-        .filter(name => typeof name === "string" && name.trim()).map(name => name.trim());
-      // Some scholar records have no nameCn/nameEn but do carry an alias.
-      const name = [person.nameCn, person.nameEn].find(n => typeof n === "string" && n.trim()) || names[0];
-      if (typeof name !== "string" || !name.trim()) stop("人员姓名为空");
+      // A failed lookup (no unique person, empty name) is retried 3 more times
+      // in the same picker; only then is it a definite "author not found".
+      let person, names, name, lastFailure;
+      for (let attempt = 0; attempt <= 3 && !person; attempt++) {
+        try {
+          if (attempt) await new Promise(resolve => setTimeout(resolve, 1000));
+          const found = await lookup(staffId);
+          if (found.aliases != null && !Array.isArray(found.aliases)) stop("学者别名格式未知");
+          const foundName = found.nameCn || found.nameEn;
+          if (typeof foundName !== "string" || !foundName.trim()) stop("人员姓名为空");
+          person = found; name = foundName;
+          names = [found.nameCn, found.nameEn, ...(found.aliases || []).map(alias => alias.nameAlias)]
+            .filter(n => typeof n === "string" && n.trim()).map(n => n.trim());
+        } catch (error) {
+          if (/超时|窗口|已切换|已变化|暂停/.test(error.message)) throw error;
+          lastFailure = error.message;
+        }
+      }
+      if (!person) stop("未找到作者（重试 3 次）：" + lastFailure);
       if (JSON.stringify(authorsSnapshot()) !== JSON.stringify(authors)) stop("查找期间作者数据发生变化");
       const prepared = {item_id: ids[0], staff_id: staffId, sa_text: saText,
         person: {id: person.id, wno: person.wno, name, names: [...new Set(names)]}, authors,

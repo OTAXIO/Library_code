@@ -851,6 +851,8 @@ else if (fs.existsSync(windowsEdge)) launchOptions.executablePath = windowsEdge;
       assert.equal(await page.evaluate(()=>writeCount),0);
       // A failed lookup must not strand the picker and block later rows.
       assert.equal(await page.locator('#people').isVisible(),false,JSON.stringify(config));
+      if(!config.people||config.people.length===0||config.people[0].nameCn==='')
+        assert.match(result.error,/未找到作者（重试 3 次）/,JSON.stringify(config));
     }
   });
   test('SA ambiguity, roster conflict, changed SA source and multiple items stop',async()=>{

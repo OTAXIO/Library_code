@@ -161,6 +161,14 @@ class PatentTests(unittest.TestCase):
             return r
         self.page.call=stuck;result=self.run_batch();self.assertFalse(result.halted,result.reason)
         self.assertEqual(result.skipped['patent-001'],'一条可以认领一条无法认领，未结项')
+    def test_author_not_found_note(self):
+        real=self.page.call
+        def missing(action,payload,**kw):
+            if action=='inspect_claim': raise SafetyStop('[扩展] 【已暂停】未找到作者（重试 3 次）：人员姓名为空')
+            return real(action,payload,**kw)
+        self.page.call=missing;result=self.run_batch();self.assertFalse(result.halted,result.reason)
+        self.assertEqual(result.skipped['patent-001'],'未找到作者，未结项')
+        self.assertEqual(result.roster.records[0].remark,'未找到作者，未结项')
     def test_web_staff_trailing_space_is_trimmed_for_identity(self):
         self.page.row['gh']='00001              '
         result=self.run_batch();self.assertFalse(result.halted,result.reason)
