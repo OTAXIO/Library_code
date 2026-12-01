@@ -141,13 +141,16 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
                 continue
             # No card shows inventor/claim data (e.g. "暂无发明人信息"): nothing
             # can be judged, so skip without opening any claim page.
-            if all(c.get('state') == 'unknown' for c in read(record)['cards']):
+            # One detail read serves every item: claiming one item does not change
+            # another item's card, and each submit re-checks the row it was given.
+            first = read(record)
+            if all(c.get('state') == 'unknown' for c in first['cards']):
                 skipped[record.sa_id] = f'{record.matches}条均无法判定认领状态（无发明人信息），未尝试认领'
                 continue
             failed = {}  # item_id -> (index, reason); other items are still claimed
             for index, item_id in enumerate(item_ids(record.item_ids), 1):
                 try:
-                    found = read(record)
+                    found = first
                     card = next(c for c in found['cards'] if c['itemId'] == item_id)
                     if card.get('claimed') is True and card.get('staff_id') == record.staff_id:
                         continue
@@ -163,7 +166,7 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
                         if not inspected.get('scholar_id') or not inspected.get('order'):
                             raise SafetyStop('认领学者或发明人行未确认')
                         continue
-                    prepared = call('prepare_claim', payload)
+                    prepared = inspected  # inspect_claim already returns the prepare_claim data
                     comparison = [{'label': '认领状态', 'sa': source, 'library': '未认领'}]
                     normalized = {**found['row'], 'gh': record.staff_id}
                     try:

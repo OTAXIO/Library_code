@@ -41,12 +41,11 @@ class PatentPage:
                         cards=[dict(itemId=x, claimed=x in self.claimed, staff_id='00001' if x in self.claimed else '')
                                for x in self.record.item_ids.split(',') if x])
         item = payload.get('item_id')
-        if action == 'inspect_claim':
-            return dict(row=row, comparison=comparison, verified=True, claimed=False, staff_id='00001')
-        if action == 'prepare_claim':
+        if action in ('inspect_claim', 'prepare_claim'):
             authors = [dict(index=0, order=1, fullname='另一个人' if item == self.fail else '测试员',
                             eligible=True, scholarId='', relations=[])]
-            return dict(row=row, comparison=comparison, suggested_index=None,
+            return dict(row=row, comparison=comparison, suggested_index=None, verified=True, claimed=False,
+                        staff_id='00001', scholar_id='scholar-1',
                         prepared=dict(item_id=item, staff_id='00001', sa_text=source, authors=authors,
                                       person=dict(id='scholar-1',wno='00001',name='测试员',names=['测试员'])))
         if action == 'submit_claim':
@@ -106,7 +105,7 @@ class PatentTests(unittest.TestCase):
     def test_all_items_failing_skips_without_completion(self):
         self.page.fail='101'; real=self.page.call
         def both_fail(action,payload,**kw):
-            if action=='prepare_claim': payload={**payload}; self.page.fail=payload['item_id']
+            if action=='inspect_claim': payload={**payload}; self.page.fail=payload['item_id']
             return real(action,payload,**kw)
         self.page.call=both_fail; result=self.run_batch()
         self.assertFalse(result.halted,result.reason);self.assertIn('第 1 个条目',result.skipped['patent-001'])
@@ -160,7 +159,7 @@ class PatentTests(unittest.TestCase):
         self.assertEqual(result.completed_ids,('patent-001',))
     def test_same_staff_card_is_not_submitted_again(self):
         self.page.claimed={'101'};result=self.run_batch();self.assertFalse(result.halted,result.reason)
-        self.assertEqual([p['item_id'] for a,p in self.page.calls if a=='prepare_claim'],['102'])
+        self.assertEqual([p['item_id'] for a,p in self.page.calls if a=='inspect_claim'],['102'])
     def test_zero_reuses_need_import(self):
         self.reset_count(0);result=self.run_batch();self.assertFalse(result.halted,result.reason)
         self.assertEqual([p['note'] for a,p in self.page.calls if a=='complete'],['需导入'])
@@ -195,7 +194,7 @@ class PatentTests(unittest.TestCase):
         self.assertEqual(result.completed_ids,('patent-001',))
         self.assertEqual(len([a for a,p in self.page.calls if a=='submit_claim']),2)
     def test_cancel_after_preparation_prevents_submit(self):
-        result=self.run_batch(cancel=lambda:any(a=='prepare_claim' for a,p in self.page.calls))
+        result=self.run_batch(cancel=lambda:any(a=='inspect_claim' for a,p in self.page.calls))
         self.assertTrue(result.cancelled);self.assertNotIn('submit_claim',[a for a,p in self.page.calls])
     def test_processed_syncs_without_writes(self):
         self.page.row.update(markStatus='已处理',remark='已认领');result=self.run_batch()
