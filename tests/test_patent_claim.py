@@ -153,6 +153,14 @@ class PatentTests(unittest.TestCase):
         self.page.call=closing
         with mock.patch('patent_claim.time.sleep'):result=self.run_batch()
         self.assertFalse(result.halted,result.reason);self.assertEqual(result.completed_ids,('patent-001',))
+    def test_one_claimed_one_unconfirmed_note(self):
+        real=self.page.call
+        def stuck(action,payload,**kw):
+            r=real(action,payload,**kw)
+            if action=='inspect_claim' and payload.get('item_id')=='102': r={**r,'claimed':True,'order':1}
+            return r
+        self.page.call=stuck;result=self.run_batch();self.assertFalse(result.halted,result.reason)
+        self.assertEqual(result.skipped['patent-001'],'一条可以认领一条无法认领，未结项')
     def test_web_staff_trailing_space_is_trimmed_for_identity(self):
         self.page.row['gh']='00001              '
         result=self.run_batch();self.assertFalse(result.halted,result.reason)

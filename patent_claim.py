@@ -208,7 +208,10 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
             found = read(record)
             if not all(c.get('itemId') in failed or c.get('claimed') is True and c.get('staff_id') == record.staff_id
                        for c in found['cards']):
-                skipped[record.sa_id] = '全部条目认领回读尚未确认，未结项'
+                ok = sum(c.get('claimed') is True and c.get('staff_id') == record.staff_id for c in found['cards'])
+                cn = lambda n: '一两三'[n - 1] if 1 <= n <= 3 else str(n)
+                skipped[record.sa_id] = (f'{cn(ok)}条可以认领{cn(record.matches - ok)}条无法认领，未结项' if ok
+                                         else '全部条目认领回读尚未确认，未结项')
                 continue
             # A partly claimable patent is still closed on the site; the roster
             # note names the item that could not be handled.
