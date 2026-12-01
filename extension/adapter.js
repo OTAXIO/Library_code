@@ -752,6 +752,27 @@ async function runSACommand(command) {
       // filters so its late response cannot masquerade as the ID lookup.
       await wait(() => !modal.loading, "等待初始人员查询");
       guard();
+      const initialQuery = JSON.stringify(modal.queryForm);
+      const closePicker = async () => {
+        modal.dialogModalVisible = false;
+        await vm.$nextTick();
+        await waitForPickerClose();
+      };
+      // Registered before any lookup can stop: a failed lookup (empty name,
+      // no unique person) must not strand this picker and block every later row.
+      releaseReadOnlyPicker = async () => {
+        // Only OUR picker, still on its initial or exact-ID query, with no
+        // scholar selected and no foreign dialog. An unknown write never gets here.
+        const query = modal.queryForm || {};
+        const ownQuery = JSON.stringify(query) === initialQuery ||
+          query.name === "" && query.institutionId === "" && query.typeIdentity === "" &&
+          [staffId, authorization?.previous_staff_id].filter(Boolean).includes(query.wno);
+        if (modal.dialogModalVisible && modal.$el === pickerRoot && modal.authorIndex === target.index &&
+            ownQuery && !claim.tableData.metadata.author.some(a => a.data) &&
+            visibleAll(".el-dialog, .el-message-box").every(ownsPicker)) {
+          guard(); await closePicker();
+        }
+      };
       const allowedFilters = ["id", "institutionId", "wno", "typeIdentity", "name", "scholarId"];
       if (Object.keys(modal.queryForm).some(key => !allowedFilters.includes(key))) stop("人员查询字段已变化");
       const lookup = async wno => {
@@ -778,29 +799,13 @@ async function runSACommand(command) {
       if (person.aliases != null && !Array.isArray(person.aliases)) stop("学者别名格式未知");
       const names = [person.nameCn, person.nameEn, ...(person.aliases || []).map(alias => alias.nameAlias)]
         .filter(name => typeof name === "string" && name.trim()).map(name => name.trim());
-      const name = person.nameCn || person.nameEn;
+      // Some scholar records have no nameCn/nameEn but do carry an alias.
+      const name = [person.nameCn, person.nameEn].find(n => typeof n === "string" && n.trim()) || names[0];
       if (typeof name !== "string" || !name.trim()) stop("人员姓名为空");
       if (JSON.stringify(authorsSnapshot()) !== JSON.stringify(authors)) stop("查找期间作者数据发生变化");
       const prepared = {item_id: ids[0], staff_id: staffId, sa_text: saText,
         person: {id: person.id, wno: person.wno, name, names: [...new Set(names)]}, authors,
         ...(authors.some(a => a.non_institution) ? {institutions:canonical(claim.tableData.metadata.authorInstitution)} : {})};
-      const closePicker = async () => {
-        modal.dialogModalVisible = false;
-        await vm.$nextTick();
-        await waitForPickerClose();
-      };
-      releaseReadOnlyPicker = async () => {
-        // A failed preflight may leave only OUR empty query picker. Do not
-        // strand it across retries, nor discard a selected scholar or a user
-        // dialog/query. An unknown write deliberately never uses this cleanup.
-        if (modal.dialogModalVisible && modal.$el === pickerRoot && modal.authorIndex === target.index &&
-            modal.queryForm.name === "" && modal.queryForm.institutionId === "" && modal.queryForm.typeIdentity === "" &&
-            [staffId, authorization?.previous_staff_id].filter(Boolean).includes(modal.queryForm.wno) &&
-            !claim.tableData.metadata.author.some(a => a.data) &&
-            visibleAll(".el-dialog, .el-message-box").every(ownsPicker)) {
-          guard(); await closePicker();
-        }
-      };
       let verifyReassignment = null;
       // Identity comes from the exact wno query -> scholar ID -> author row.
       // A matching display name, alias or even a status card alone is no proof.

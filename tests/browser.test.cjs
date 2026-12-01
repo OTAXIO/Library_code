@@ -843,11 +843,14 @@ else if (fs.existsSync(windowsEdge)) launchOptions.executablePath = windowsEdge;
   test('nonunique, missing, fuzzy and numeric person identifiers stop without writes',async()=>{
     for(const config of [
       {peopleTotal:2}, {people:[]}, {people:[{id:'s',wno:'100001',nameCn:'测试员'}]},
-      {people:[{id:'s',wno:1,nameCn:'测试员'}]}, {stalePeople:true}
+      {people:[{id:'s',wno:1,nameCn:'测试员'}]}, {stalePeople:true},
+      {people:[{id:'s',wno:'00001',nameCn:'',nameEn:''}]}
     ]){
       await reset();await page.evaluate(value=>Object.assign(testConfig,value),config);
       const result=await prepare();assert.equal(result.ok,false,JSON.stringify(result));
       assert.equal(await page.evaluate(()=>writeCount),0);
+      // A failed lookup must not strand the picker and block later rows.
+      assert.equal(await page.locator('#people').isVisible(),false,JSON.stringify(config));
     }
   });
   test('SA ambiguity, roster conflict, changed SA source and multiple items stop',async()=>{
