@@ -400,7 +400,7 @@ async function runSACommand(command) {
             const text = content.textContent.trim();
             states.push(...(text.match(/认领不一致|未认领|已认领/g) || []));
             if (states.length === 1 && states[0] !== "未认领") {
-              const identities = [...text.matchAll(/姓名\s*[：:]?\s*(.*?)\s*工号\s*[：:]?\s*([0-9]{1,40})(?![0-9])/g)];
+              const identities = [...text.matchAll(/姓名\s*[：:]?\s*(.*?)\s*工号\s*[：:]?\s*([A-Za-z0-9]{1,40})(?![A-Za-z0-9])/g)];
               // An ambiguous identity leaves labels empty, so the card becomes unknown.
               if (identities.length === 1 && (text.match(/姓名/g)||[]).length === 1 && (text.match(/工号/g)||[]).length === 1) {
                 labels.push("姓名", "工号"); values.push(identities[0][1].trim(), identities[0][2]);
@@ -413,7 +413,7 @@ async function runSACommand(command) {
           let state = states.length === 1 && ["已认领","未认领","认领不一致"].includes(states[0]) ? states[0] : "unknown";
           let name="", staff="";
           if (!["未认领", "unknown"].includes(state)) {
-            if (equal(labels,["姓名","工号"]) && values.length === 2 && values[0] && /^[0-9]{1,40}$/.test(values[1]))
+            if (equal(labels,["姓名","工号"]) && values.length === 2 && values[0] && /^[A-Za-z0-9]{1,40}$/.test(values[1]))
               [name,staff]=values;
             else state = "unknown";
           }
@@ -463,7 +463,7 @@ async function runSACommand(command) {
         let left = value.compareLeftValue ?? value.leftValue, right = value.compareRightValue ?? value.rightValue;
         if (modern && value.label === "认领状态") {
           const [name, staff] = card(left, ["姓名", "工号"]);
-          if (!/^[0-9]{1,40}$/.test(staff) || staff !== row.gh || staff !== drawer.leftData.gh ||
+          if (!/^[A-Za-z0-9]{1,40}$/.test(staff) || staff !== row.gh || staff !== drawer.leftData.gh ||
               name !== drawer.leftData.name || /[()（）]/.test(name)) stop("新版认领卡片与 SA 人员信息不一致");
           left = `${name}(${staff})`;
           const template = document.createElement("template");
@@ -476,7 +476,7 @@ async function runSACommand(command) {
           let claimedStaff = "";
           if (states[0] !== "未认领") {
             [, claimedStaff] = card(right, ["姓名", "工号"]);
-            if (!/^[0-9]{1,40}$/.test(claimedStaff) ||
+            if (!/^[A-Za-z0-9]{1,40}$/.test(claimedStaff) ||
                 (states[0] === "已认领" ? claimedStaff !== staff : claimedStaff === staff))
               stop("本库已认领人员编号与 SA 不一致，不能结案");
           }
@@ -663,7 +663,7 @@ async function runSACommand(command) {
       const groups = [...saText.matchAll(/\(([^()]*)\)|（([^（）]*)）/g)];
       if (groups.length !== 1 || (saText.match(/[()（）]/g) || []).length !== 2) stop("SA 括号编号为空或不唯一");
       const staffId = (groups[0][1] || groups[0][2] || "").trim();
-      if (!/^[0-9]{1,40}$/.test(staffId)) stop("SA 括号编号不是完整数字文本");
+      if (!/^[A-Za-z0-9]{1,40}$/.test(staffId)) stop("SA 括号编号不是完整工号文本");
       if (command.sa_text !== saText || command.staff_id !== staffId) stop("SA 提交编号或姓名在读取后发生变化，请重新定位");
       if (patent && command.roster_staff_id !== staffId) stop("专利名单完整工号未确认");
       if ((row.gh && row.gh !== staffId) || (command.roster_staff_id && command.roster_staff_id !== staffId))
@@ -671,7 +671,7 @@ async function runSACommand(command) {
       const authorization = command.authorization;
       if (reassignment && (!authorization || authorization.version !== 1 ||
           typeof authorization.version !== "number" || authorization.sa_id !== command.sa_id || authorization.item_id !== ids[0] ||
-          authorization.staff_id !== staffId || !/^[0-9]{1,40}$/.test(authorization.previous_staff_id ?? "") ||
+          authorization.staff_id !== staffId || !/^[A-Za-z0-9]{1,40}$/.test(authorization.previous_staff_id ?? "") ||
           authorization.previous_staff_id === staffId || !Number.isSafeInteger(authorization.author_order) ||
           authorization.author_order < 1 || authorization.approved !== true))
         stop("缺少这条记录、作者序号及新旧完整工号的明确纠正授权");

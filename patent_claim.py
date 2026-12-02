@@ -105,6 +105,9 @@ def run_patent_batch(roster, records, bridge, owner, cancel=lambda: False,
             break
         checked += 1
         progress(f'专利认领 {checked}/{len(records)}：{record.sa_id}')
+        if not record.staff_id.strip():
+            skipped[record.sa_id] = '名单无工号，未结项'
+            continue
         # Three or more matches are a local-only handoff; never query the site.
         if record.matches >= 3:
             skipped[record.sa_id] = f'匹配到 {record.matches} 条，未结项'

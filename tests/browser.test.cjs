@@ -870,6 +870,15 @@ else if (fs.existsSync(windowsEdge)) launchOptions.executablePath = windowsEdge;
     assert.equal(result.ok,true,JSON.stringify(result));
     assert.equal(result.data.prepared.staff_id,'00001');
   });
+  test('letter-prefixed staff IDs (LS/AA/FS) are exact identifiers',async()=>{
+    await reset();await page.evaluate(()=>{testConfig.saClaim='测试员(LS02465)';synthetic.gh='LS02465';
+      testConfig.people=[{id:'scholar-001',wno:'LS02465',nameCn:'测试员',aliases:[{nameAlias:'Demo'}]}];});
+    const result=await prepare({sa_text:'测试员(LS02465)',staff_id:'LS02465',roster_staff_id:'LS02465'});
+    assert.equal(result.ok,true,JSON.stringify(result));
+    assert.equal(result.data.prepared.staff_id,'LS02465');
+    assert.equal(await page.evaluate(()=>people.queryForm.wno),'LS02465');
+    assert.equal(await page.evaluate(()=>writeCount),0);
+  });
   test('claim requires explicit confirmation and author selection',async()=>{
     let prepared=await prepare();
     assert.equal((await submit(prepared,{confirmed:false})).ok,false);
