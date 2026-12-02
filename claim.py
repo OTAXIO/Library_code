@@ -16,8 +16,8 @@ def sa_claim_source(comparison):
     if len(groups) != 1 or sum(source.count(char) for char in "()（）") != 2:
         raise SafetyStop("SA 提交中的括号编号为空或不唯一，请人工处理。")
     identifier = (groups[0][0] or groups[0][1]).strip()
-    if not re.fullmatch(r"[0-9]{1,40}", identifier):
-        raise SafetyStop("SA 括号编号不是完整数字文本，请人工核对。")
+    if not re.fullmatch(r"[A-Za-z0-9]{1,40}", identifier):
+        raise SafetyStop("SA 括号编号不是完整工号文本，请人工核对。")
     return source, identifier
 
 
